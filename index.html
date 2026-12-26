@@ -246,6 +246,18 @@ tr.z-po td.rk{color:var(--good)} tr.z-rl td.rk{color:var(--bad)}
 /* the pane edge, shown only once the table is actually scrolled */
 .sx #standingsTbl.frz td.club{box-shadow:inset -1px 0 0 var(--rule),inset -7px 0 7px -7px var(--frz-sh)}
 .sx #standingsTbl.frz thead th:nth-child(2){box-shadow:inset 0 -2px 0 var(--ink),inset -1px 0 0 var(--rule),inset -7px 0 7px -7px var(--frz-sh)}
+/* players table: #, Player and Club ride along on a sideways scroll, so a row
+   never loses whose it is. The Club column disappears twice over -- under 560px
+   (hide-sm) and whenever a club is picked -- so data-frzn records how many
+   columns are really frozen, and the pane edge follows the last of them. */
+.sx #plTbl th:nth-child(1),.sx #plTbl td.rk{position:sticky;left:0;z-index:2;background:var(--card)}
+.sx #plTbl th:nth-child(2),.sx #plTbl td.club{position:sticky;left:var(--p1,34px);z-index:2;background:var(--card)}
+.sx #plTbl th.clh,.sx #plTbl td.cl{position:sticky;left:calc(var(--p1,34px) + var(--p2,120px));z-index:2;background:var(--card)}
+.sx #plTbl thead th:nth-child(1),.sx #plTbl thead th:nth-child(2),.sx #plTbl thead th.clh{z-index:4}
+.sx #plTbl.frz[data-frzn="3"] td.cl,
+.sx #plTbl.frz[data-frzn="2"] td.club{box-shadow:inset -1px 0 0 var(--rule),inset -7px 0 7px -7px var(--frz-sh)}
+.sx #plTbl.frz[data-frzn="3"] thead th.clh,
+.sx #plTbl.frz[data-frzn="2"] thead th:nth-child(2){box-shadow:inset 0 -2px 0 var(--ink),inset -1px 0 0 var(--rule),inset -7px 0 7px -7px var(--frz-sh)}
 .legends{display:grid;gap:6px;justify-items:start}
 .legends .legend-q{padding-top:6px;border-top:1px solid var(--rule);width:100%}
 th.n,td.n{text-align:right;white-space:nowrap}
@@ -508,8 +520,9 @@ footer b{color:var(--mast-ink)}
     <div class="panel">
       <div class="panel-head"><div><h3 id="shotPanelHead"></h3><p id="shotNote"></p></div>
         <label class="inline" for="clubSel">Club <select id="clubSel"></select></label></div>
-      <div class="legend" style="margin-bottom:6px"><span><i style="background:var(--c3)"></i>rim</span><span><i style="background:var(--c2)"></i>other 2s</span><span><i style="background:var(--accent)"></i>threes</span><span><i style="background:var(--brand)"></i>new club: his history counts for less</span><span><i style="background:var(--neutral)"></i>no ACB history: this season only</span></div>
+      <div class="legend" style="margin-bottom:6px"><span><i style="background:var(--c3)"></i>rim</span><span><i style="background:var(--c2)"></i>other 2s</span><span><i style="background:var(--accent)"></i>threes</span><span><span class="tag">new club</span>his history counts for less*</span><span><span class="tag" style="color:var(--neutral)">first ACB season</span>No prior ACB shot data</span></div>
       <div id="shotList"></div>
+      <p class="note"><b>*New club:</b> Where a player takes his two-point shots is influenced by his team's offensive system. When a player changes clubs, his historical shot distribution becomes a less reliable predictor of future performance. For these players, the model places greater weight on their current-season shot distribution and less on their historical data.</p>
     </div>
   </div>
 </section>
@@ -528,7 +541,8 @@ footer b{color:var(--mast-ink)}
           <label class="inline" for="plSort">Rank by, and compare <select id="plSort">
             <option value="pts">Points</option><option value="trb">Rebounds</option>
             <option value="ast">Assists</option><option value="p3a">Three-point attempts</option>
-            <option value="usg">Usage rate</option><option value="mp">Minutes</option></select></label></div>
+            <option value="usg">Usage rate</option><option value="mp">Minutes</option></select></label>
+          <label class="inline" for="plClub">Club <select id="plClub"></select></label></div>
         <div class="scroll"><table id="plTbl"></table></div>
         <div class="note" id="plFoot"></div>
       </div>
@@ -1207,7 +1221,7 @@ $('#footGen').textContent=`Numbers through round ${D.through_round} (${D.games_p
     rows.forEach(p=>{const r=H('div',{class:'shotrow'});
       // every player gets a full bar now: this season supplies the twos that used to be hatched out
       const bar=`<div class="sbar"><span style="width:${100*p.rim}%;background:var(--c3)"></span><span style="width:${100*p.o2}%;background:var(--c2)"></span><span style="width:${100*p.th}%;background:var(--accent)"></span></div>`;
-      const tag=p.src==='season'?'<span class="tag" style="color:var(--neutral)">this season only</span> '
+      const tag=p.src==='season'?'<span class="tag" style="color:var(--neutral)">first ACB season</span> '
                :(p.mv?'<span class="tag">new club</span> ':'');
       const yr=(p.basis.match(/^\d{4}-\d{2}/)||[''])[0];
       const sub=p.src==='season'?`${p.n} shots, this season`:`${p.n} shots · ${yr}`;
@@ -1298,19 +1312,31 @@ $('#footGen').textContent=`Numbers through round ${D.through_round} (${D.games_p
   const COLS=[['mp','MIN','smp'],['pts','PTS','spts'],['trb','REB','strb'],['ast','AST','sast'],
               ['p3a','3PA','sp3a'],['usg','USG','susg']];
   const NOCLUB=PL.filter(p=>!p.club).length;
+  // club filter, built like the shot panel's so the two controls read alike
+  // sorted by the SHORT name, because that is what the option actually shows
+  const PCLUBS=[...new Set(PL.map(p=>p.club).filter(Boolean))].sort((a,b)=>sh(a).localeCompare(sh(b)));
+  $('#plClub').innerHTML='<option value="">All clubs</option>'
+    +PCLUBS.map(c=>`<option value="${c}">${sh(c)}</option>`).join('');
   function draw(){
-    const k=$('#plSort').value, rows=[...PL].sort((a,b)=>b[k]-a[k]).slice(0,25);
+    const k=$('#plSort').value, club=$('#plClub').value;
+    // rank once across the whole league, then filter: a club view still shows where
+    // each man stands among all ${PL.length}, instead of renumbering him 1..n in his own squad
+    const ranked=[...PL].sort((a,b)=>b[k]-a[k]||a.name.localeCompare(b.name));
+    const pos=new Map(ranked.map((p,i)=>[p,i+1]));
+    const rows=club?ranked.filter(p=>p.club===club):ranked.slice(0,25);
+    $('#plPanelHead').textContent=(club?`${sh(club)} · ${SPAN}`:SPAN.charAt(0).toUpperCase()+SPAN.slice(1))+', per game';
     const so=(COLS.find(c=>c[0]===k)||[])[2];
     const CODE=(COLS.find(c=>c[0]===k)||[])[1];
     // the ranked projection and the two comparison columns are shaded as one group,
     // so it is visible at a glance that the dropdown drives all three
-    let h='<thead><tr><th>#</th><th>Player</th><th class="hide-sm">Club</th><th class="n">GP</th>'
+    let h=`<thead><tr><th title="Rank among all ${PL.length} projected players">#</th><th>Player</th>`
+      +(club?'':'<th class="hide-sm clh">Club</th>')+'<th class="n">GP</th>'
       +COLS.map(c=>`<th class="n${c[0]==='usg'?'':' hide-sm'}"${c[0]===k?' style="color:var(--ink)"':''}>${c[1]}</th>`).join('')
       +(so?`<th class="n cmp">${CODE} 1&#8209;${D.through_round}</th><th class="n cmp">Change</th>`:'')
       +'</tr></thead><tbody>';
-    rows.forEach((p,i)=>{
-      h+=`<tr><td class="rk">${i+1}</td><td class="club">${p.name}</td>`
-        +`<td class="hide-sm" style="white-space:nowrap">${p.club?sh(p.club):''}</td><td class="n">${p.gp}</td>`
+    rows.forEach(p=>{
+      h+=`<tr><td class="rk">${pos.get(p)}</td><td class="club">${p.name}</td>`
+        +(club?'':`<td class="hide-sm cl" style="white-space:nowrap">${p.club?sh(p.club):''}</td>`)+`<td class="n">${p.gp}</td>`
         +COLS.map(c=>{const v=p[c[0]].toFixed(1)+(c[0]==='usg'?'%':'');
           return `<td class="n${c[0]==='usg'?'':' hide-sm'}">${c[0]===k?'<b>'+v+'</b>':v}</td>`;}).join('');
       if(so){const d=p[k]-p[so], u=k==='usg'?'%':'';
@@ -1318,7 +1344,24 @@ $('#footGen').textContent=`Numbers through round ${D.through_round} (${D.games_p
           +`<td class="n cmp"><span class="delta ${d>0.05?'up':d<-0.05?'dn':''}">${Math.abs(d)<0.05?'—':sgn(d)}</span></td>`;}
       h+='</tr>';});
     $('#plTbl').innerHTML=h+'</tbody>';
+    pmeasure();
   }
+  // Freeze #, Player and Club. Offsets are measured: the columns size to their
+  // content, and the Club column is present only sometimes (see the CSS note).
+  const ptbl=$('#plTbl'), psc=ptbl.closest('.scroll');
+  const pedge=()=>ptbl.classList.toggle('frz', psc.scrollLeft>0);
+  function pmeasure(){
+    const hs=[...ptbl.querySelectorAll('thead th')];
+    if(hs.length<2) return;
+    const w=i=>Math.round(hs[i].getBoundingClientRect().width);
+    ptbl.style.setProperty('--p1',w(0)+'px');
+    ptbl.style.setProperty('--p2',w(1)+'px');
+    const clh=ptbl.querySelector('thead th.clh');
+    ptbl.dataset.frzn=(clh&&clh.offsetParent!==null)?'3':'2';
+    pedge();
+  }
+  psc.addEventListener('scroll',pedge,{passive:true});
+  addEventListener('resize',pmeasure);
   $('#plFoot').innerHTML=
      `<p>The shaded Rounds 1\u2013${D.through_round} columns display each player's actual per-game `
     +`averages through the current season, providing a reference point for evaluating projected `
@@ -1330,7 +1373,9 @@ $('#footGen').textContent=`Numbers through round ${D.through_round} (${D.games_p
     +(NOCLUB?`<p>Club affiliations are currently unavailable for ${NOCLUB} players due to `
       +`incomplete player-to-club mappings in the exported dataset. This data limitation does `
       +`not indicate missing player projections.</p>`:'');
-  $('#plSort').addEventListener('change',draw); draw();
+  $('#plSort').addEventListener('change',draw);
+  $('#plClub').addEventListener('change',draw);
+  draw();
 })();
 
 /* ---------- freshness: every card says which round it is current to ---------- */

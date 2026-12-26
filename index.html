@@ -186,7 +186,20 @@ label.inline{font-size:13px;color:var(--muted);display:flex;align-items:center;g
    vertical scroll container, and a sticky table header then pins to THAT box --
    which never scrolls -- instead of to the viewport. clip keeps the horizontal
    scrolling the wide tables need on a phone while leaving sticky working. */
-.scroll{overflow-x:auto;overflow-y:clip}
+/* A wrapper that scrolls sideways is ALSO a vertical scrollport, and a sticky
+   thead inside one pins to the wrapper instead of the page. Engines disagree on
+   where that lands when the wrapper cannot actually scroll vertically -- Safari
+   parked the header mid-table over the first rows. overflow-y:clip dodged it in
+   Chromium only (the spec computes clip to hidden beside an auto, so it is not a
+   fix). So a wrapper becomes a scroll container only when its table really
+   overflows (.sx, set in JS): otherwise there is no scrollport at all and the
+   sticky header resolves against the page in every engine. */
+.scroll{overflow:visible}
+.scroll.sx{overflow-x:auto;overflow-y:hidden}
+/* inside a sideways-scrolling wrapper, a page-level top offset is meaningless,
+   so the header rides with its rows. top:auto leaves the frozen COLUMNS alone --
+   they stick on `left`, which is exactly what this wrapper does scroll. */
+.scroll.sx table thead th{top:auto}
 /* frozen header row: the masthead is 60px and sticks at the safe-area inset,
    so the header sits directly beneath it. z-index 3 keeps it under the
    masthead (6) and under the tooltip (20). The 2px rule is painted as an
@@ -225,12 +238,14 @@ tr.z-po td.rk{color:var(--good)} tr.z-rl td.rk{color:var(--bad)}
    sideways. --frz is the first column's rendered width, measured in JS because
    it follows the header text. Backgrounds must be opaque or the scrolling
    cells show through underneath. */
-#standingsTbl th:first-child,#standingsTbl td.rk{position:sticky;left:0;z-index:2;background:var(--card)}
-#standingsTbl th:nth-child(2),#standingsTbl td.club{position:sticky;left:var(--frz,94px);z-index:2;background:var(--card)}
-#standingsTbl thead th:first-child,#standingsTbl thead th:nth-child(2){z-index:4}
+/* scoped to .sx: with no sideways scroll there is nothing to freeze against, and
+   a stray sticky-left would resolve against the page instead of the wrapper. */
+.sx #standingsTbl th:first-child,.sx #standingsTbl td.rk{position:sticky;left:0;z-index:2;background:var(--card)}
+.sx #standingsTbl th:nth-child(2),.sx #standingsTbl td.club{position:sticky;left:var(--frz,94px);z-index:2;background:var(--card)}
+.sx #standingsTbl thead th:first-child,.sx #standingsTbl thead th:nth-child(2){z-index:4}
 /* the pane edge, shown only once the table is actually scrolled */
-#standingsTbl.frz td.club{box-shadow:inset -1px 0 0 var(--rule),inset -7px 0 7px -7px var(--frz-sh)}
-#standingsTbl.frz thead th:nth-child(2){box-shadow:inset 0 -2px 0 var(--ink),inset -1px 0 0 var(--rule),inset -7px 0 7px -7px var(--frz-sh)}
+.sx #standingsTbl.frz td.club{box-shadow:inset -1px 0 0 var(--rule),inset -7px 0 7px -7px var(--frz-sh)}
+.sx #standingsTbl.frz thead th:nth-child(2){box-shadow:inset 0 -2px 0 var(--ink),inset -1px 0 0 var(--rule),inset -7px 0 7px -7px var(--frz-sh)}
 .legends{display:grid;gap:6px;justify-items:start}
 .legends .legend-q{padding-top:6px;border-top:1px solid var(--rule);width:100%}
 th.n,td.n{text-align:right;white-space:nowrap}
@@ -1338,4 +1353,27 @@ $('#footGen').textContent=`Numbers through round ${D.through_round} (${D.games_p
 /* ---------- facts ---------- */
 $('#facts').innerHTML=[[`${D.ref_games.toLocaleString()}`,'games in the referee study'],['370k','shots charted, 2016-17 to 2025-26'],['20,000','seasons simulated each week'],[`${D.games_played}`,'2026-27 games scored so far'],[`${(D.players||[]).length}`,'players projected forward']]
   .map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
+
+/* ---------- table wrappers: scroll container only when actually needed ---------- */
+(function(){
+  // See the .scroll comment in the stylesheet: an unconditional overflow-x makes
+  // every wrapper a scrollport, which is what displaced the sticky header in
+  // Safari even on wide windows where nothing needed to scroll.
+  let busy=false;
+  const one=sc=>{const t=sc.querySelector('table'); if(!t) return;
+    sc.classList.remove('sx');                       // measure unconstrained
+    if(Math.round(t.getBoundingClientRect().width)>Math.round(sc.clientWidth)+1)
+      sc.classList.add('sx');};
+  const all=()=>{if(busy) return; busy=true;
+    document.querySelectorAll('.scroll').forEach(one);
+    requestAnimationFrame(()=>{busy=false;});};
+  window.syncScrollers=all;
+  all();
+  addEventListener('resize',all);
+  // web fonts and any table redraw change the measurement, so re-check on both
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(all);
+  if(window.ResizeObserver){const ro=new ResizeObserver(all);
+    document.querySelectorAll('.scroll table').forEach(t=>ro.observe(t));}
+  setTimeout(all,400);
+})();
 </script>

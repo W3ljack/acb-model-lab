@@ -1239,7 +1239,7 @@ $('#footGen').textContent=`Numbers through round ${D.through_round} (${D.games_p
     [[r[1],'var(--ink2)','player stayed with the same team'],[r[2],'var(--brand)','player moved to a new team']].forEach((b,j)=>{const y=y0+j*(bh+2);
       const rc=S('rect',{x:X(0),y,width:Math.max(2,X(b[0])-X(0)),height:bh,rx:3,fill:b[1]},svg);
       S('text',{x:X(b[0])+6,y:y+12},svg).textContent=Math.round(b[0]*100)+'%';
-      bindTip(rc,`<b>${r[0]}, ${b[2]}</b><br>prediction score ${Math.round(b[0]*100)}%`);});});
+      bindTip(rc,`<b>${r[0]}, ${b[2]}</b><br>prediction score (R²) ${Math.round(b[0]*100)}%`);});});
   $('#stabChart').appendChild(svg);
   const P=D.shots, sel=$('#clubSel');
   const _g=new Date(D.generated.slice(0,10)+'T12:00:00');
